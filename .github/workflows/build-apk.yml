@@ -1,0 +1,54 @@
+name: Build APK SiMasjid
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Siapkan proyek
+        run: |
+          if [ ! -f settings.gradle ]; then
+            for z in *.zip; do
+              if [ -f "$z" ]; then unzip -o "$z" -x '.github/*' -d _src; fi
+            done
+          fi
+          S=$(find . -name settings.gradle | head -n 1)
+          if [ -z "$S" ]; then
+            echo "::error::Proyek tidak ditemukan. Unggah SiMasjid-project.zip ke repository."
+            ls -la
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$S")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/SiMasjid.apk"
+
+      - name: Terbitkan APK di Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0-${{ github.run_number }}-${{ github.run_attempt }}" SiMasjid.apk \
+            --title "SiMasjid build ${{ github.run_number }}" \
+            --notes "Unduh SiMasjid.apk di bagian Assets." \
+            --target "${{ github.sha }}"
